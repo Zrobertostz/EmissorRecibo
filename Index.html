@@ -1,0 +1,214 @@
+<!DOCTYPE html>
+<html lang="pt-br">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Recibo Capricho - Automático</title>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js"></script>
+    <style>
+        :root { --cinza-claro: #f0f0f0; --vermelho: #d32f2f; }
+        body { font-family: sans-serif; background-color: #eef1f5; margin: 0; padding: 10px; display: flex; flex-direction: column; align-items: center; }
+        
+        /* Painel de Controle (Fica em cima no Celular) */
+        #painel-controle { background: white; padding: 15px; border-radius: 8px; box-shadow: 0 4px 10px rgba(0,0,0,0.1); width: 100%; max-width: 650px; margin-bottom: 20px; box-sizing: border-box; }
+        #painel-controle h3 { margin: 0 0 15px 0; color: #333; font-size: 18px; border-bottom: 2px solid var(--vermelho); }
+        .grid-campos { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+        .campo-input { display: flex; flex-direction: column; margin-bottom: 10px; }
+        .full-width { grid-column: span 2; }
+        .campo-input label { font-size: 11px; font-weight: bold; margin-bottom: 3px; color: #666; }
+        /* Input maior para facilitar no celular */
+        .campo-input input { padding: 12px; border: 1px solid #ccc; border-radius: 5px; font-size: 16px; } 
+
+        /* Estilo do Recibo (Cópia fiel do layout da imagem) */
+        #area-recibo { 
+            width: 100%; max-width: 650px; background: white; padding: 15px; border: 2px solid #000; border-radius: 12px; box-sizing: border-box; 
+        }
+        .moldura-interna { border: 1px solid #000; border-radius: 8px; padding: 15px; }
+        
+        /* Cabeçalho */
+        .cabecalho { display: flex; align-items: center; border-bottom: 2px solid #000; padding-bottom: 10px; margin-bottom: 15px; justify-content: space-between; }
+        .cabecalho h1 { font-size: 28px; margin: 0; font-weight: 900; text-transform: uppercase; }
+        .cabecalho-direira { display: flex; gap: 5px; }
+        .caixa-cabecalho { background: var(--cinza-claro); border: 1px solid #000; padding: 5px 8px; border-radius: 5px; text-align: center; min-width: 80px; }
+        .caixa-cabecalho span { display: block; font-size: 9px; font-weight: bold; margin-bottom: 2px; }
+        .caixa-cabecalho div { font-weight: bold; font-size: 16px; color: var(--vermelho); }
+
+        /* Corpo do Texto */
+        .corpo-texto { font-size: 16px; line-height: 1.6; margin: 15px 0; }
+        .linha-p-preencher { border-bottom: 1px solid #999; font-weight: bold; color: var(--vermelho); padding: 0 5px; }
+        .faixa-cinza-extenso { background: var(--cinza-claro); border: 1px solid #ccc; border-radius: 6px; padding: 8px; display: block; margin: 5px 0; color: var(--vermelho); font-weight: bold; min-height: 20px; font-size: 14px; }
+
+        /* Data e Rodapé */
+        .data-extenso { text-align: right; font-weight: bold; margin-top: 20px; font-size: 14px; }
+        .empresa-assinatura { text-align: center; margin-top: 20px; border-top: 2px solid #000; padding-top: 10px; }
+        .empresa-assinatura h2 { margin: 0; color: var(--vermelho); font-size: 20px; }
+        .empresa-assinatura p { margin: 2px 0; font-size: 12px; font-weight: bold; }
+
+        /* Botão para WhatsApp */
+        .btn-salvar-whats { width: 100%; background-color: #25d366; color: white; border: none; padding: 18px; font-weight: bold; border-radius: 8px; cursor: pointer; margin-top: 10px; font-size: 16px; text-transform: uppercase; }
+        .btn-salvar-whats:hover { background-color: #21bd5c; }
+    </style>
+</head>
+<body>
+
+    <div id="painel-controle">
+        <h3>Preencher Recibo</h3>
+        <div class="grid-campos">
+            <div class="campo-input">
+                <label>Nº RECIBO</label>
+                <input type="number" id="inNumero" oninput="atualizar('resNumero', this.value)" placeholder="001"> 
+            </div>
+            <div class="campo-input">
+                <label>VALOR R$</label>
+                <input type="number" id="inValor" oninput="converterExtenso(this.value)" placeholder="150,00" step="0.01">
+            </div>
+            <div class="campo-input full-width">
+                <label>NOME DO CLIENTE (Recebi de)</label>
+                <input type="text" id="inCliente" oninput="atualizar('resCliente', this.value)" placeholder="Nome de quem pagou">
+            </div>
+            <div class="campo-input full-width">
+                <label>REFERENTE A (Serviço)</label>
+                <input type="text" id="inReferente" oninput="atualizar('resReferente', this.value)" placeholder="Ex: Troca de pneu aro 16">
+            </div>
+        </div>
+        <button class="btn-salvar-whats" onclick="salvarImagem()">GERAR IMAGEM PARA WHATSAPP</button>
+    </div>
+
+    <div id="area-recibo">
+        <div class="moldura-interna">
+            <div class="cabecalho">
+                <h1>RECIBO</h1>
+                <div class="cabecalho-direira">
+                    <div class="caixa-cabecalho"><span>Nº</span><div id="resNumero">...</div></div>
+                    <div class="caixa-cabecalho"><span>VALOR R$</span><div id="resValor">0,00</div></div>
+                </div>
+            </div>
+
+            <div class="corpo-texto">
+                Recebi(emos) de <span class="linha-p-preencher" id="resCliente">___________________________</span>,
+                a quantia de: 
+                <div class="faixa-cinza-extenso" id="resExtenso">...</div>
+                Correspondente a: <span class="linha-p-preencher" id="resReferente">___________________________</span>,
+                e para clareza firmo(amos) o presente.
+            </div>
+
+            <div class="data-extenso" id="resData">Sertãozinho, 10 de Abril de 2026</div>
+
+            <div class="empresa-assinatura">
+                <h2>BORRACHARIA CAPRICHO</h2>
+                <p>Rua Gastão Vidigal, 970 - Sertãozinho SP</p>
+                <p>WhatsApp Cel.ZAP: (16) 99194-9888</p>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        // Função simples para atualizar texto do recibo
+        function atualizar(idAlvo, valor) {
+            document.getElementById(idAlvo).innerText = valor || "...";
+        }
+
+        // --- Data Automática ---
+        const d = new Date();
+        const meses = ["Janeiro", "Fevereiro", "Março", "Abril", "Maio", "Junho", "Julho", "Agosto", "Setembro", "Outubro", "Novembro", "Dezembro"];
+        document.getElementById('resData').innerText = `Sertãozinho, ${d.getDate()} de ${meses[d.getMonth()]} de ${d.getFullYear()}`;
+
+
+        // --- Função Valor por Extenso Automático ---
+        function converterExtenso(valorNum) {
+            if(!valorNum) {
+                atualizar('resValor', '0,00');
+                atualizar('resExtenso', '...');
+                return;
+            }
+            
+            // 1. Atualiza o valor formatado R$ no topo
+            let vFormatado = parseFloat(valorNum).toLocaleString('pt-BR', { minimumFractionDigits: 2 });
+            atualizar('resValor', vFormatado);
+
+            // 2. Transforma o número em extenso (lógica simplificada)
+            let extensoTexto = numeroParaExtenso(parseFloat(valorNum));
+            atualizar('resExtenso', extensoTexto);
+        }
+
+        // Função interna que lê o número e escreve (para o uso comum)
+        function numeroParaExtenso(n) {
+            const unidades = ["", "Um", "Dois", "Três", "Quatro", "Cinco", "Seis", "Sete", "Oito", "Nove"];
+            const dezena10 = ["Dez", "Onze", "Doze", "Treze", "Quatorze", "Quinze", "Dezesseis", "Dezessete", "Dezoito", "Dezenove"];
+            const dezenas = ["", "", "Vinte", "Trinta", "Quarenta", "Cinquenta", "Sessenta", "Setenta", "Oitenta", "Noventa"];
+            const centenas = ["", "Cento", "Duzentos", "Trezentos", "Quatrozentos", "Quinhentos", "Seiscentos", "Setecentos", "Oitocentos", "Novecentos"];
+
+            function converter(num) {
+                if (num === 100) return "Cem";
+                let res = "";
+                if (num >= 100) {
+                    res += centenas[Math.floor(num / 100)];
+                    num %= 100;
+                    if (num > 0) res += " e ";
+                }
+                if (num >= 10 && num <= 19) {
+                    res += dezena10[num - 10];
+                } else {
+                    if (num >= 20) {
+                        res += dezenas[Math.floor(num / 10)];
+                        num %= 10;
+                        if (num > 0) res += " e ";
+                    }
+                    if (num > 0) res += unidades[num];
+                }
+                return res;
+            }
+
+            let partes = n.toFixed(2).split(".");
+            let reais = parseInt(partes[0]);
+            let centavos = parseInt(partes[1]);
+            
+            let textoCompleto = "";
+            
+            if (reais > 0) {
+                // Tratamento simplificado de milhares
+                if (reais >= 1000) {
+                    let milhar = Math.floor(reais / 1000);
+                    textoCompleto += (milhar > 1 ? converter(milhar) + " " : "") + "Mil ";
+                    reais %= 1000;
+                    if (reais > 0) textoCompleto += "e ";
+                }
+                textoCompleto += converter(reais);
+                textoCompleto += reais === 1 ? " Real" : " Reais";
+            }
+            
+            if (centavos > 0) {
+                if (reais > 0) textoCompleto += " e ";
+                textoCompleto += converter(centavos);
+                textoCompleto += centavos === 1 ? " Centavo" : " Centavos";
+            }
+            
+            return textoCompleto || "Zero Reais";
+        }
+
+
+        // --- Salvar Imagem para o WhatsApp ---
+        function salvarImagem() {
+            // Requer internet no celular para carregar a biblioteca
+            const btn = document.querySelector('.btn-salvar-whats');
+            btn.innerText = "GERANDO IMAGEM...";
+            btn.style.backgroundColor = "#999";
+
+            html2canvas(document.querySelector("#area-recibo"), {
+                scale: 3, // Alta qualidade para envio
+                useCORS: true
+            }).then(canvas => {
+                const linkDownload = document.createElement('a');
+                linkDownload.download = `Recibo_Capricho_${document.getElementById('resNumero').innerText}.jpg`;
+                linkDownload.href = canvas.toDataURL("image/jpeg", 0.9);
+                linkDownload.click();
+                
+                btn.innerText = "GERAR IMAGEM PARA WHATSAPP";
+                btn.style.backgroundColor = "#25d366";
+                
+                alert("Imagem gerada e baixada! Agora abra o WhatsApp e anexe a foto para o cliente.");
+            });
+        }
+    </script>
+</body>
+</html>
